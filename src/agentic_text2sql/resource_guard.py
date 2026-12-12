@@ -134,6 +134,8 @@ def guarded_process(
     cooldown_seconds: float = 0,
     on_spawn: Callable[[int], None] | None = None,
     on_cooldown: Callable[[float], None] | None = None,
+    on_sample: Callable[[ResourceSample], None] | None = None,
+    gpu_monitor: GpuMonitor | None = None,
 ) -> dict[str, Any]:
     if cooldown_seconds < 0:
         raise ValueError("cooldown_seconds must be nonnegative")
@@ -149,6 +151,8 @@ def guarded_process(
                 limits=limits,
                 sample_interval=sample_interval,
                 on_spawn=on_spawn,
+                on_sample=on_sample,
+                gpu_monitor=gpu_monitor,
             )
         finally:
             # Keep the lease through cooldown, including a failed workload. A
@@ -171,6 +175,8 @@ def _guarded_process(
     limits: ResourceLimits | None,
     sample_interval: float,
     on_spawn: Callable[[int], None] | None,
+    on_sample: Callable[[ResourceSample], None] | None = None,
+    gpu_monitor: GpuMonitor | None = None,
 ) -> dict[str, Any]:
     """Check before spawn and continuously; any breach stops without retry."""
     if not 0 < sample_interval <= 0.5:
@@ -191,8 +197,11 @@ def _guarded_process(
         if environment.get("TEXT2SQL_MONITOR_WINDOWS_HOST", "").lower() == "true"
         else None
     )
-    gpu_monitor = GpuMonitor()
-    gpu_monitor.journal_path = stop_path.with_suffix(".gpu-raw.jsonl")
+    if gpu_monitor is None:
+        gpu_monitor = GpuMonitor()
+        gpu_monitor.journal_path = stop_path.with_suffix(".gpu-raw.jsonl")
+    elif gpu_monitor.journal_path is None:
+        gpu_monitor.journal_path = stop_path.with_suffix(".gpu-raw.jsonl")
     try:
         try:
             if host_monitor is not None:
@@ -200,6 +209,8 @@ def _guarded_process(
             gpu_monitor.__enter__()
             peak = observe_resources(host_monitor, gpu_monitor)
             samples += 1
+            if on_sample is not None:
+                on_sample(peak)
             reason = unsafe_reason(peak, limits)
         except (OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
             reason = f"monitor failure: {type(exc).__name__}: {exc}"
@@ -219,6 +230,8 @@ def _guarded_process(
             try:
                 current = observe_resources(host_monitor, gpu_monitor)
                 samples += 1
+                if on_sample is not None:
+                    on_sample(current)
                 peak = merge_peak(peak, current) if peak else current
                 reason = unsafe_reason(current, limits)
             except (OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
@@ -231,6 +244,8 @@ def _guarded_process(
         try:
             current = observe_resources(host_monitor, gpu_monitor)
             samples += 1
+            if on_sample is not None:
+                on_sample(current)
             peak = merge_peak(peak, current) if peak else current
             reason = unsafe_reason(current, limits)
         except (OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:

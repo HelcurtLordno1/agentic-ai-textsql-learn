@@ -22,7 +22,10 @@ GPU_QUERY = (
 
 
 class GpuMonitor:
-    def __init__(self) -> None:
+    def __init__(self, *, poll_interval_ms: int = 200) -> None:
+        if not 50 <= poll_interval_ms <= 200:
+            raise ValueError("GPU poll interval must be in [50, 200] ms")
+        self.poll_interval_ms = poll_interval_ms
         self.journal_path: Path | None = None
         self.journal: TextIO | None = None
         self.process: subprocess.Popen[str] | None = None
@@ -100,7 +103,13 @@ class GpuMonitor:
             self.journal_path.parent.mkdir(parents=True, exist_ok=True)
             self.journal = self.journal_path.open("a", encoding="utf-8")
         self.process = subprocess.Popen(
-            ["nvidia-smi", "--id=0", GPU_QUERY, "--format=csv,noheader,nounits", "--loop-ms=200"],
+            [
+                "nvidia-smi",
+                "--id=0",
+                GPU_QUERY,
+                "--format=csv,noheader,nounits",
+                f"--loop-ms={self.poll_interval_ms}",
+            ],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,

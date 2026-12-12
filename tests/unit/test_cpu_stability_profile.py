@@ -36,8 +36,46 @@ def test_cpu_profile_preserves_safety_and_budgets_but_removes_cuda() -> None:
             ProfileName.QWEN_CPU_600_STABLE,
             ProfileName.QWEN_CPU_300_STABLE,
             ProfileName.QWEN_GPU300_F16_B16,
+            ProfileName.QWEN_HYBRID600_G8_B8,
+            ProfileName.QWEN_HYBRID450_G8_B8,
+            ProfileName.QWEN_HYBRID450_G8_B8_DW,
+            ProfileName.QWEN_HYBRID450_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID600_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID400_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID500_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID700_G4_B8_AGENTIC,
         }:
             assert profile.run_deadline_seconds <= 180 and profile.request_timeout_seconds == 120
+
+
+def test_agentic_600_profile_changes_only_the_clock_ceiling() -> None:
+    previous = PROFILES[ProfileName.QWEN_HYBRID450_G8_B8_AGENTIC]
+    candidate = PROFILES[ProfileName.QWEN_HYBRID600_G8_B8_AGENTIC]
+    assert candidate.model_dump(exclude={"name", "description", "limits"}) == previous.model_dump(
+        exclude={"name", "description", "limits"}
+    )
+    assert candidate.limits.model_dump() == {
+        **previous.limits.model_dump(),
+        "maximum_gpu_clock_mhz": 600,
+    }
+
+
+def test_dw_request_profile_changes_only_the_explicit_request_window() -> None:
+    baseline = PROFILES[ProfileName.QWEN_HYBRID450_G8_B8]
+    candidate = PROFILES[ProfileName.QWEN_HYBRID450_G8_B8_DW]
+    excluded = {"name", "description", "request_timeout_seconds"}
+    assert candidate.model_dump(exclude=excluded) == baseline.model_dump(exclude=excluded)
+    assert candidate.request_timeout_seconds == 450
+    settings = Settings(_env_file=None, **candidate.ollama_environment())
+    assert settings.request_timeout_seconds == 450 and settings.run_deadline_seconds == 900
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            **{
+                **baseline.ollama_environment(),
+                "TEXT2SQL_REQUEST_TIMEOUT_SECONDS": "450",
+            },
+        )
 
 
 @pytest.mark.parametrize(

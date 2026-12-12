@@ -50,7 +50,19 @@ def test_v4_600_b16_changes_only_clock_and_prompt_batch_from_full_gpu() -> None:
     assert all(
         p.prompt_batch_tokens == 64
         for key, p in PROFILES.items()
-        if key not in {new.name, ProfileName.QWEN_GPU300_F16_B16}
+        if key
+        not in {
+            new.name,
+            ProfileName.QWEN_GPU300_F16_B16,
+            ProfileName.QWEN_HYBRID600_G8_B8,
+            ProfileName.QWEN_HYBRID450_G8_B8,
+            ProfileName.QWEN_HYBRID450_G8_B8_DW,
+            ProfileName.QWEN_HYBRID450_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID600_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID400_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID500_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID700_G4_B8_AGENTIC,
+        }
     )
 
     def respond(request: httpx.Request) -> httpx.Response:

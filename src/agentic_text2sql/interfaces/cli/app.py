@@ -22,6 +22,7 @@ from agentic_text2sql.data.olist import (
 from agentic_text2sql.doctor import run_doctor
 from agentic_text2sql.exceptions import Text2SQLError
 from agentic_text2sql.hardware import PROFILES, ProfileName, sample_resources, unsafe_reason
+from agentic_text2sql.interfaces.cli.warehouse import app as warehouse_app
 from agentic_text2sql.layer6_application.catalog_registry import CatalogRegistry
 from agentic_text2sql.layer6_application.run_store import SQLiteRunStore
 from agentic_text2sql.layer6_application.service import ApplicationQueryService
@@ -33,6 +34,7 @@ data_app = typer.Typer(no_args_is_help=True, help="Dataset download/build/valida
 trace_app = typer.Typer(no_args_is_help=True, help="Inspect persisted six-layer traces.")
 app.add_typer(data_app, name="data")
 app.add_typer(trace_app, name="trace")
+app.add_typer(warehouse_app, name="warehouse")
 
 
 def _application() -> tuple[ApplicationQueryService, CatalogRegistry, SQLiteRunStore]:

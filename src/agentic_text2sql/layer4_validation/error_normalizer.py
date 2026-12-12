@@ -6,11 +6,17 @@ import re
 import sqlite3
 
 from agentic_text2sql.contracts.validation import ErrorClass, ValidationReport
+from agentic_text2sql.layer4_validation.executor import QueryTimeoutError, ResultLimitError
 
 
 def normalize_error(error: BaseException) -> ValidationReport:
     message = str(error).lower()
-    if "interrupted" in message or "timeout" in message:
+    if isinstance(error, ResultLimitError):
+        category = ErrorClass.RESULT_LIMIT
+        safe = "Query result exceeded its byte budget"
+    elif isinstance(error, (QueryTimeoutError, TimeoutError)) or (
+        "interrupted" in message or "timeout" in message
+    ):
         category = ErrorClass.TIMEOUT
         safe = "Query execution exceeded its deadline"
     elif "no such table" in message:

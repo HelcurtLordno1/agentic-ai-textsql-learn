@@ -1,0 +1,37 @@
+-- Exact eight CSV tables / 46 columns; no derived dimensions, views, or answers.
+-- IDs stay TEXT (including UPC); monetary fields use SQLite REAL, with raw CSV
+-- retained for exact-decimal audits. Labels/whitespace/signs are not normalized.
+-- FK completeness is audited after import; incomplete rows are never discarded.
+CREATE TABLE campaign_desc (
+    DESCRIPTION TEXT, CAMPAIGN TEXT PRIMARY KEY, START_DAY INTEGER, END_DAY INTEGER
+);
+CREATE TABLE product (
+    PRODUCT_ID TEXT PRIMARY KEY, MANUFACTURER TEXT, DEPARTMENT TEXT, BRAND TEXT,
+    COMMODITY_DESC TEXT, SUB_COMMODITY_DESC TEXT, CURR_SIZE_OF_PRODUCT TEXT
+);
+CREATE TABLE hh_demographic (
+    AGE_DESC TEXT, MARITAL_STATUS_CODE TEXT, INCOME_DESC TEXT, HOMEOWNER_DESC TEXT,
+    HH_COMP_DESC TEXT, HOUSEHOLD_SIZE_DESC TEXT, KID_CATEGORY_DESC TEXT,
+    household_key TEXT PRIMARY KEY
+);
+CREATE TABLE campaign_table (
+    DESCRIPTION TEXT, household_key TEXT, CAMPAIGN TEXT REFERENCES campaign_desc(CAMPAIGN)
+);
+CREATE TABLE coupon (
+    COUPON_UPC TEXT, PRODUCT_ID TEXT REFERENCES product(PRODUCT_ID),
+    CAMPAIGN TEXT REFERENCES campaign_desc(CAMPAIGN)
+);
+CREATE TABLE coupon_redempt (
+    household_key TEXT, DAY INTEGER, COUPON_UPC TEXT,
+    CAMPAIGN TEXT REFERENCES campaign_desc(CAMPAIGN)
+);
+CREATE TABLE transaction_data (
+    household_key TEXT, BASKET_ID TEXT, DAY INTEGER,
+    PRODUCT_ID TEXT REFERENCES product(PRODUCT_ID), QUANTITY INTEGER, SALES_VALUE REAL,
+    STORE_ID TEXT, RETAIL_DISC REAL, TRANS_TIME INTEGER, WEEK_NO INTEGER,
+    COUPON_DISC REAL, COUPON_MATCH_DISC REAL
+);
+CREATE TABLE causal_data (
+    PRODUCT_ID TEXT REFERENCES product(PRODUCT_ID), STORE_ID TEXT, WEEK_NO INTEGER,
+    display TEXT, mailer TEXT
+);

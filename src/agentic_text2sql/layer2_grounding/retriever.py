@@ -18,8 +18,8 @@ class HybridRetriever:
         catalog_hash: str,
         documents: tuple[CatalogDocument, ...],
         keyword: KeywordIndex,
-        dense: DenseIndex,
-        embed_query: Callable[[str], list[float]],
+        dense: DenseIndex | None = None,
+        embed_query: Callable[[str], list[float]] | None = None,
     ) -> None:
         if any(document.db_id != db_id for document in documents):
             raise ValueError("cross-database document detected while loading index")
@@ -43,6 +43,8 @@ class HybridRetriever:
         dense_started = time.perf_counter()
         dense = []
         if mode != "bm25":
+            if self.dense is None or self.embed_query is None:
+                raise ValueError("dense and hybrid retrieval require an embedding index")
             embedding_started = time.perf_counter()
             vector = self.embed_query(query)
             embedding_ms = (time.perf_counter() - embedding_started) * 1000

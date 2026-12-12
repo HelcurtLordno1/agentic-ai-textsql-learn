@@ -112,8 +112,8 @@ class A1Trace(BaseModel):
     compute_policy: Literal["legacy", "obligation"] = "legacy"
     repairability_routing: bool = True
     semantic_status: Literal["UNVERIFIED", "CONTRADICTION"] = "UNVERIFIED"
-    max_requests: int = Field(ge=1, le=3)
-    actual_generation_requests: int = Field(default=0, ge=0, le=3)
+    max_requests: int = Field(ge=1, le=32)
+    actual_generation_requests: int = Field(default=0, ge=0, le=32)
     attempts: list[str] = Field(default_factory=list)
     evidence: tuple[SemanticEvidence, ...] = ()
     prompts: dict[str, PromptRecord] = Field(default_factory=dict)

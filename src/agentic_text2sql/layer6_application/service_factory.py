@@ -168,7 +168,8 @@ class RuntimeBundle(AbstractContextManager["RuntimeBundle"]):
                     "compute_policy": settings.compute_policy,
                     "deterministic_repair": settings.deterministic_repair,
                     "repairability_routing": settings.repairability_routing,
-                    "trace_version": "a1-trace-v3",
+                    "agentic_mode": settings.agentic_mode,
+                    "trace_version": "a1-agentic-v2" if settings.agentic_mode else "a1-trace-v3",
                 }
             )
             self.service = A1QueryService(

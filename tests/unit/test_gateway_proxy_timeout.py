@@ -23,6 +23,12 @@ def test_unbounded_or_invalid_timeout_refused(request_seconds: float) -> None:
         bounded_idle_timeout(request_seconds)
 
 
+def test_dw_request_timeout_requires_explicit_transport_profile():
+    assert bounded_idle_timeout(450, dw_extended=True) == 480
+    with pytest.raises(ValueError):
+        bounded_idle_timeout(450)
+
+
 async def delayed_exchange(idle_timeout: float) -> bytes:
     """Real TCP peers; client stays silent while a bounded backend computes."""
     handlers: set[asyncio.Task[None]] = set()

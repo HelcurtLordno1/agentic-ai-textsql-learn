@@ -151,6 +151,7 @@ class OwnedServer:
             handle.write(b".")
 
     def start(self) -> int:
+        inventory_timeout = 15 if getattr(self.plan, "startup_recovery", False) else 5
         child = self.plan.spider
         environment = frozen_environment(child)
         environment.update(PROFILES[self.plan.profile].ollama_environment())
@@ -173,10 +174,30 @@ class OwnedServer:
                 else:
                     raise ValueError("Owned backend/proxy port occupied; inspect stale jobs")
         with httpx.Client(timeout=2) as client:
-            response = client.get(f"http://{gateway}:11434/api/ps")
-            response.raise_for_status()
-            if response.json().get("models") != []:
-                raise ValueError("Existing Windows Ollama has resident models; stop them first")
+            try:
+                response = client.get(f"http://{gateway}:11434/api/ps")
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                remaining = subprocess.check_output(
+                    [
+                        "powershell.exe",
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-Command",
+                        "$ErrorActionPreference = 'Stop'; "
+                        "Get-Process | Where-Object ProcessName -Like '*ollama*' "
+                        "| Select-Object -ExpandProperty Id; "
+                        "Get-NetTCPConnection -State Listen | Where-Object LocalPort -EQ 11434 "
+                        "| Select-Object -ExpandProperty OwningProcess",
+                    ],
+                    text=True,
+                    timeout=inventory_timeout,
+                ).strip()
+                if remaining:
+                    raise ValueError("Unreachable Windows Ollama with an active process") from None
+            else:
+                response.raise_for_status()
+                if response.json().get("models") != []:
+                    raise ValueError("Existing Windows Ollama has resident models; stop them first")
         (self.location / "server.stop-request").unlink(missing_ok=True)
         self.heartbeat()
         self.process = subprocess.Popen(
@@ -214,20 +235,31 @@ class OwnedServer:
             text=True,
             start_new_session=True,
         )
+        proxy_cmd = [
+            child.python_executable,
+            "-m",
+            "scripts.ollama_gateway_proxy",
+            "--port",
+            str(self.plan.server_port),
+            "--gateway",
+            gateway,
+            "--backend-port",
+            str(self.plan.backend_port),
+            "--request-timeout-seconds",
+            str(PROFILES[self.plan.profile].request_timeout_seconds),
+        ]
+        if self.plan.profile in {
+            ProfileName.QWEN_HYBRID450_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID600_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID400_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID500_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID700_G4_B8_AGENTIC,
+        }:
+            proxy_cmd.append("--agentic-extended")
+        elif self.plan.profile is ProfileName.QWEN_HYBRID450_G8_B8_DW:
+            proxy_cmd.append("--dw-extended")
         self.proxy = subprocess.Popen(
-            [
-                child.python_executable,
-                "-m",
-                "scripts.ollama_gateway_proxy",
-                "--port",
-                str(self.plan.server_port),
-                "--gateway",
-                gateway,
-                "--backend-port",
-                str(self.plan.backend_port),
-                "--request-timeout-seconds",
-                str(PROFILES[self.plan.profile].request_timeout_seconds),
-            ],
+            proxy_cmd,
             cwd=ROOT,
             stdout=self.handle,
             stderr=subprocess.STDOUT,
@@ -237,7 +269,7 @@ class OwnedServer:
         return self.process.pid
 
     def wait_ready(self) -> None:
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + (60 if getattr(self.plan, "startup_recovery", False) else 20)
         with httpx.Client(timeout=0.5) as client:
             while time.monotonic() < deadline:
                 self.check()

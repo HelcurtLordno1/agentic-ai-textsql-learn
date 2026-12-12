@@ -1,0 +1,123 @@
+{
+  "dataset_id": "frtgnn/dunnhumby-the-complete-journey",
+  "snapshot_version": 1,
+  "source_url": "https://www.kaggle.com/datasets/frtgnn/dunnhumby-the-complete-journey",
+  "download_url": "https://www.kaggle.com/api/v1/datasets/download/frtgnn/dunnhumby-the-complete-journey?datasetVersionNumber=1",
+  "source_owner": "dunnhumby",
+  "mirror_owner": "Firat Gonen",
+  "license": "Original publisher research/personal/non-commercial terms retained; mirror ODbL label does not establish relicensing authority",
+  "redistribution": false,
+  "archive_filename": "source.zip",
+  "archive_sha256": "19123b97fdc28d2a76aa0188f8ceaa69ef43b493d1829193ca3f1973843e1b4c",
+  "files": {
+    "campaign_desc.csv": {
+      "sha256": "632535c6bcdd97b5681e84c2c0652ddc4eaca8a0f899a3bb37dae8dbdc089684",
+      "bytes": 540,
+      "rows": 30,
+      "headers": [
+        "DESCRIPTION",
+        "CAMPAIGN",
+        "START_DAY",
+        "END_DAY"
+      ]
+    },
+    "campaign_table.csv": {
+      "sha256": "a716f88953c9ddf8847e191d862e8d022afd19cf7419f52cbe6dde950a121f21",
+      "bytes": 95874,
+      "rows": 7208,
+      "headers": [
+        "DESCRIPTION",
+        "household_key",
+        "CAMPAIGN"
+      ]
+    },
+    "causal_data.csv": {
+      "sha256": "60ed7021fefc209c0caf36fcf95d1e93693775acfdac01fc9ee38273da88937a",
+      "bytes": 695858427,
+      "rows": 36786524,
+      "headers": [
+        "PRODUCT_ID",
+        "STORE_ID",
+        "WEEK_NO",
+        "display",
+        "mailer"
+      ]
+    },
+    "coupon.csv": {
+      "sha256": "718f4d466df8a54bbff45f340e0b601049721b0715503394a601bac3093c727d",
+      "bytes": 2822804,
+      "rows": 124548,
+      "headers": [
+        "COUPON_UPC",
+        "PRODUCT_ID",
+        "CAMPAIGN"
+      ]
+    },
+    "coupon_redempt.csv": {
+      "sha256": "70a98f3bfb28be0dd850f19c8d806d2a23e44014546651367b21538db6fba1f8",
+      "bytes": 54108,
+      "rows": 2318,
+      "headers": [
+        "household_key",
+        "DAY",
+        "COUPON_UPC",
+        "CAMPAIGN"
+      ]
+    },
+    "hh_demographic.csv": {
+      "sha256": "aeb10246d0c4f3d3433d1f441265b6c7e70b0926129b834a3b589517948b9f22",
+      "bytes": 44349,
+      "rows": 801,
+      "headers": [
+        "AGE_DESC",
+        "MARITAL_STATUS_CODE",
+        "INCOME_DESC",
+        "HOMEOWNER_DESC",
+        "HH_COMP_DESC",
+        "HOUSEHOLD_SIZE_DESC",
+        "KID_CATEGORY_DESC",
+        "household_key"
+      ]
+    },
+    "product.csv": {
+      "sha256": "7ecbcec41e0f1e5a51b43a359965cc50dc5586a2b900a378b64032750fedc949",
+      "bytes": 6429896,
+      "rows": 92353,
+      "headers": [
+        "PRODUCT_ID",
+        "MANUFACTURER",
+        "DEPARTMENT",
+        "BRAND",
+        "COMMODITY_DESC",
+        "SUB_COMMODITY_DESC",
+        "CURR_SIZE_OF_PRODUCT"
+      ]
+    },
+    "transaction_data.csv": {
+      "sha256": "3a685c0729cef664d634486189f774518b84f53cde7cbf701a5963238692b476",
+      "bytes": 141742346,
+      "rows": 2595732,
+      "headers": [
+        "household_key",
+        "BASKET_ID",
+        "DAY",
+        "PRODUCT_ID",
+        "QUANTITY",
+        "SALES_VALUE",
+        "STORE_ID",
+        "RETAIL_DISC",
+        "TRANS_TIME",
+        "WEEK_NO",
+        "COUPON_DISC",
+        "COUPON_MATCH_DISC"
+      ]
+    }
+  },
+  "provenance_notes": [
+    "Kaggle public mirror v1, retrieved 2026-11-17. Publisher direct archive returned HTTP403 in this environment.",
+    "Observed SHA256 pins this snapshot; it is not publisher-certified.",
+    "7 of 8 CSV MD5 match one independent project; demographics differs and cause remains unresolved.",
+    "Research/personal/noncommercial local use only; raw and derived data are not redistributed.",
+    "No benchmark questions, predictions, embeddings or model calls created during setup."
+  ]
+}

@@ -122,7 +122,9 @@ class OllamaProvider:
         self.malformed_retries = malformed_retries
         self.telemetry = OllamaTelemetry()
 
-    def _generation_options(self) -> tuple[dict[str, int | float], float]:
+    def _generation_options(
+        self, *, temperature: float | None = None, seed: int | None = None
+    ) -> tuple[dict[str, int | float], float]:
         if self.settings.ollama_num_gpu is None:
             raise ConfigurationError("Set explicit TEXT2SQL_OLLAMA_NUM_GPU before generation")
         if not self.settings.guarded_run:
@@ -131,14 +133,20 @@ class OllamaProvider:
         if scope is not None:
             scope.budget.consume(scope.stage)
         output_tokens = scope.output_tokens if scope else self.settings.output_token_budget
+        chosen_temp = 0 if temperature is None else temperature
+        chosen_seed = self.settings.ollama_seed if seed is None else seed
+        if not 0.0 <= float(chosen_temp) <= 1.0:
+            raise ConfigurationError("Temperature must be within [0.0, 1.0]")
+        if chosen_seed < 0:
+            raise ConfigurationError("Seed must be non-negative")
         return {
-            "temperature": 0,
+            "temperature": chosen_temp,
             "num_ctx": 4096,
             "num_predict": output_tokens,
             "num_gpu": self.settings.ollama_num_gpu,
             "num_thread": self.settings.ollama_num_thread,
             "num_batch": self.settings.ollama_num_batch,
-            "seed": self.settings.ollama_seed,
+            "seed": chosen_seed,
         }, min(
             self.settings.request_timeout_seconds,
             scope.budget.remaining_seconds if scope else self.settings.request_timeout_seconds,
@@ -235,9 +243,18 @@ class OllamaProvider:
             f"{self.malformed_retries + 1} attempt(s)"
         ) from validation_error
 
-    def generate_sql_text(self, *, prompt: str, model: str | None = None) -> str:
-        """Use the installed model chat template without forcing JSON or disabling reasoning."""
-        options, timeout = self._generation_options()
+    def generate_sql_text(
+        self,
+        *,
+        prompt: str,
+        model: str | None = None,
+        think: bool | None = None,
+        temperature: float | None = None,
+        seed: int | None = None,
+        keep_alive: int | str | None = None,
+    ) -> str:
+        """Use the native chat template with optional explicit reasoning and sampling control."""
+        options, timeout = self._generation_options(temperature=temperature, seed=seed)
         payload = self._request_json(
             "POST",
             "/api/chat",
@@ -246,7 +263,8 @@ class OllamaProvider:
                 "model": model or self.settings.ollama_model,
                 "messages": [{"role": "user", "content": prompt}],
                 "stream": False,
-                "keep_alive": 0,
+                "keep_alive": 0 if keep_alive is None else keep_alive,
+                **({"think": think} if think is not None else {}),
                 "options": options,
             },
         )
@@ -258,6 +276,19 @@ class OllamaProvider:
         if payload.get("done_reason") == "length":
             raise StructuredOutputError("SQL text generation reached its output cap")
         return content
+
+    def unload_model(self, *, model: str | None = None) -> None:
+        """Unload a resident model immediately after a multi-turn case completes."""
+        chosen = model or self.settings.ollama_model
+        try:
+            self._request_json(
+                "POST",
+                "/api/generate",
+                timeout=10.0,
+                json={"model": chosen, "prompt": "", "keep_alive": 0},
+            )
+        except ProviderUnavailableError:
+            pass
 
     def _request_json(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
         try:

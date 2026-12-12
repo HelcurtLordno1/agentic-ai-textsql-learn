@@ -23,6 +23,26 @@ class ProfileName(StrEnum):
     QWEN_CPU_300_STABLE = "qwen14b-cpu300-stable"
     QWEN_CPU_600_STABLE = "qwen14b-cpu600-stable"
     QWEN_GPU300_F16_B16 = "qwen14b-gpu300-f16-b16"
+    QWEN_HYBRID600_G8_B8 = "qwen14b-hybrid600-g8-b8"
+    QWEN_HYBRID450_G8_B8 = "qwen14b-hybrid450-g8-b8"
+    QWEN_HYBRID450_G8_B8_DW = "qwen14b-hybrid450-g8-b8-dw450s"
+    QWEN_HYBRID450_G8_B8_AGENTIC = "qwen14b-hybrid450-g8-b8-agentic"
+    QWEN_HYBRID600_G8_B8_AGENTIC = "qwen14b-hybrid600-g8-b8-agentic"
+    QWEN_HYBRID400_G8_B8_AGENTIC = "qwen14b-hybrid400-g8-b8-agentic"
+    QWEN_HYBRID500_G8_B8_AGENTIC = "qwen14b-hybrid500-g8-b8-agentic"
+    QWEN_HYBRID700_G4_B8_AGENTIC = "qwen14b-hybrid700-g4-b8-agentic"
+
+
+HYBRID_CLOCKS = {
+    ProfileName.QWEN_HYBRID600_G8_B8: 600,
+    ProfileName.QWEN_HYBRID450_G8_B8: 450,
+    ProfileName.QWEN_HYBRID450_G8_B8_DW: 450,
+    ProfileName.QWEN_HYBRID450_G8_B8_AGENTIC: 450,
+    ProfileName.QWEN_HYBRID600_G8_B8_AGENTIC: 600,
+    ProfileName.QWEN_HYBRID400_G8_B8_AGENTIC: 400,
+    ProfileName.QWEN_HYBRID500_G8_B8_AGENTIC: 500,
+    ProfileName.QWEN_HYBRID700_G4_B8_AGENTIC: 700,
+}
 
 
 class ResourceLimits(BaseModel):
@@ -43,8 +63,8 @@ class HardwareProfile(BaseModel):
     cpu_cores: int = Field(ge=1)
     prompt_batch_tokens: int = Field(default=64, ge=1, le=256)
     context_length: int = Field(default=4096, ge=1024)
-    run_deadline_seconds: int = Field(default=120, ge=30, le=900)
-    request_timeout_seconds: int = Field(default=120, ge=1, le=300)
+    run_deadline_seconds: int = Field(default=120, ge=30, le=1800)
+    request_timeout_seconds: int = Field(default=120, ge=1, le=600)
     max_loaded_models: int = Field(ge=1, le=1)
     keep_alive: str
     flash_attention: bool
@@ -56,6 +76,20 @@ class HardwareProfile(BaseModel):
     @model_validator(mode="after")
     def bound_cpu_deadline(self) -> HardwareProfile:
         approved_gpu = self.name is ProfileName.QWEN_GPU300_F16_B16
+        hybrid_clock = HYBRID_CLOCKS.get(self.name)
+        approved_hybrid = hybrid_clock is not None
+        dw_profile = self.name is ProfileName.QWEN_HYBRID450_G8_B8_DW
+        agentic_profile = self.name in {
+            ProfileName.QWEN_HYBRID450_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID600_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID400_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID500_G8_B8_AGENTIC,
+            ProfileName.QWEN_HYBRID700_G4_B8_AGENTIC,
+        }
+        if self.run_deadline_seconds > 900 and not agentic_profile:
+            raise ValueError("Case deadlines above 900 seconds require the agentic hybrid profile")
+        if self.request_timeout_seconds > 300 and not (dw_profile or agentic_profile):
+            raise ValueError("Longer requests require the isolated DW calibration profile")
         if approved_gpu and (
             self.ollama_num_gpu != 41
             or self.cpu_cores != 8
@@ -75,7 +109,33 @@ class HardwareProfile(BaseModel):
             or self.limits.maximum_gpu_power_w > 70
         ):
             raise ValueError("GPU300 requires its complete approved bounded execution envelope")
-        if self.run_deadline_seconds > 180 and self.ollama_num_gpu != 0 and not approved_gpu:
+        expected_deadline = 1800 if agentic_profile else 900
+        expected_request = 600 if agentic_profile else (450 if dw_profile else 300)
+        expected_layers = 4 if self.name is ProfileName.QWEN_HYBRID700_G4_B8_AGENTIC else 8
+        if approved_hybrid and (
+            self.ollama_num_gpu != expected_layers
+            or self.cpu_cores != 8
+            or self.prompt_batch_tokens != 8
+            or self.context_length != 4096
+            or self.run_deadline_seconds != expected_deadline
+            or self.request_timeout_seconds != expected_request
+            or self.flash_attention
+            or self.kv_cache_type != "f16"
+            or self.keep_alive != "0"
+            or self.cooldown_seconds < 60
+            or self.limits.maximum_gpu_clock_mhz != hybrid_clock
+            or self.limits.minimum_available_ram_gib < 8
+            or self.limits.maximum_swap_used_gib > 0.25
+            or self.limits.maximum_gpu_memory_mib > 14336
+            or self.limits.maximum_gpu_temperature_c > 68
+            or self.limits.maximum_gpu_power_w > 70
+        ):
+            raise ValueError("Hybrid profile requires its complete bounded calibration envelope")
+        if (
+            self.run_deadline_seconds > 180
+            and self.ollama_num_gpu != 0
+            and not (approved_gpu or approved_hybrid)
+        ):
             raise ValueError("Deadlines above 180 seconds require explicit CPU-only offload")
         return self
 
@@ -94,12 +154,35 @@ class HardwareProfile(BaseModel):
             "TEXT2SQL_OLLAMA_NUM_THREAD": str(self.cpu_cores),
             "TEXT2SQL_OLLAMA_NUM_BATCH": str(self.prompt_batch_tokens),
         }
-        if self.name is ProfileName.QWEN_GPU300_F16_B16:
+        if self.name is ProfileName.QWEN_GPU300_F16_B16 or self.name in HYBRID_CLOCKS:
             environment["TEXT2SQL_GPU_EXECUTION_PROFILE"] = self.name.value
+        if self.name in HYBRID_CLOCKS:
+            environment["TEXT2SQL_MONITOR_WINDOWS_HOST"] = "true"
+            environment["TEXT2SQL_OLLAMA_MODEL"] = "qwen3:14b-q4_K_M"
         return environment
 
 
 PROFILES = {
+    ProfileName.QWEN_HYBRID600_G8_B8: HardwareProfile(
+        name=ProfileName.QWEN_HYBRID600_G8_B8,
+        description="New CPU8/GPU8 calibration candidate at600MHz; not power/speed calibrated.",
+        ollama_num_gpu=8,
+        cpu_cores=8,
+        prompt_batch_tokens=8,
+        run_deadline_seconds=900,
+        request_timeout_seconds=300,
+        max_loaded_models=1,
+        keep_alive="0",
+        flash_attention=False,
+        kv_cache_type="f16",
+        batch_size=1,
+        cooldown_seconds=60,
+        limits=ResourceLimits(
+            minimum_available_ram_gib=8,
+            maximum_gpu_memory_mib=14336,
+            maximum_gpu_clock_mhz=600,
+        ),
+    ),
     ProfileName.QWEN_GPU300_F16_B16: HardwareProfile(
         name=ProfileName.QWEN_GPU300_F16_B16,
         description="User-approved GPU41 at300MHz; f16/noFA and unchanged900/300s budgets.",
@@ -263,6 +346,92 @@ PROFILES = {
         cooldown_seconds=60,
     ),
 }
+
+
+PROFILES[ProfileName.QWEN_HYBRID450_G8_B8] = HardwareProfile.model_validate(
+    {
+        **PROFILES[ProfileName.QWEN_HYBRID600_G8_B8].model_dump(),
+        "name": ProfileName.QWEN_HYBRID450_G8_B8,
+        "description": "Separate GPU8/CPU8 candidate under a user-confirmed 450 MHz cap.",
+        "limits": {
+            **PROFILES[ProfileName.QWEN_HYBRID600_G8_B8].limits.model_dump(),
+            "maximum_gpu_clock_mhz": 450,
+        },
+    }
+)
+PROFILES[ProfileName.QWEN_HYBRID450_G8_B8_DW] = HardwareProfile.model_validate(
+    {
+        **PROFILES[ProfileName.QWEN_HYBRID450_G8_B8].model_dump(),
+        "name": ProfileName.QWEN_HYBRID450_G8_B8_DW,
+        "description": "Matched DW arms with 450 s requests and the same hardware limits.",
+        "request_timeout_seconds": 450,
+    }
+)
+PROFILES[ProfileName.QWEN_HYBRID450_G8_B8_AGENTIC] = HardwareProfile.model_validate(
+    {
+        **PROFILES[ProfileName.QWEN_HYBRID450_G8_B8].model_dump(),
+        "name": ProfileName.QWEN_HYBRID450_G8_B8_AGENTIC,
+        "description": (
+            "User-authorized CPU8/GPU8 450 MHz agentic profile with 600 s request / 1800 s case "
+            "time envelope and identical hardware/thermal/power limits."
+        ),
+        "request_timeout_seconds": 600,
+        "run_deadline_seconds": 1800,
+    }
+)
+
+
+PROFILES[ProfileName.QWEN_HYBRID600_G8_B8_AGENTIC] = HardwareProfile.model_validate(
+    {
+        **PROFILES[ProfileName.QWEN_HYBRID450_G8_B8_AGENTIC].model_dump(),
+        "name": ProfileName.QWEN_HYBRID600_G8_B8_AGENTIC,
+        "description": "Separate 600 MHz BEAVER DW continuation candidate.",
+        "limits": {
+            **PROFILES[ProfileName.QWEN_HYBRID450_G8_B8_AGENTIC].limits.model_dump(),
+            "maximum_gpu_clock_mhz": 600,
+        },
+    }
+)
+
+
+PROFILES[ProfileName.QWEN_HYBRID400_G8_B8_AGENTIC] = HardwareProfile.model_validate(
+    {
+        **PROFILES[ProfileName.QWEN_HYBRID450_G8_B8_AGENTIC].model_dump(),
+        "name": ProfileName.QWEN_HYBRID400_G8_B8_AGENTIC,
+        "description": "Separate 400 MHz BEAVER DW continuation candidate.",
+        "limits": {
+            **PROFILES[ProfileName.QWEN_HYBRID450_G8_B8_AGENTIC].limits.model_dump(),
+            "maximum_gpu_clock_mhz": 400,
+        },
+    }
+)
+
+
+PROFILES[ProfileName.QWEN_HYBRID500_G8_B8_AGENTIC] = HardwareProfile.model_validate(
+    {
+        **PROFILES[ProfileName.QWEN_HYBRID400_G8_B8_AGENTIC].model_dump(),
+        "name": ProfileName.QWEN_HYBRID500_G8_B8_AGENTIC,
+        "description": "Adjacent-schema candidate at 500 MHz with eight GPU layers.",
+        "limits": {
+            **PROFILES[ProfileName.QWEN_HYBRID400_G8_B8_AGENTIC].limits.model_dump(),
+            "maximum_gpu_clock_mhz": 500,
+        },
+    }
+)
+
+
+PROFILES[ProfileName.QWEN_HYBRID700_G4_B8_AGENTIC] = HardwareProfile.model_validate(
+    {
+        **PROFILES[ProfileName.QWEN_HYBRID450_G8_B8_AGENTIC].model_dump(),
+        "name": ProfileName.QWEN_HYBRID700_G4_B8_AGENTIC,
+        "description": "One-case Enterprise v2 calibration at 700 MHz with four GPU layers.",
+        "ollama_num_gpu": 4,
+        "limits": {
+            **PROFILES[ProfileName.QWEN_HYBRID450_G8_B8_AGENTIC].limits.model_dump(),
+            "maximum_gpu_clock_mhz": 700,
+        },
+    }
+)
 
 
 @dataclass(frozen=True)

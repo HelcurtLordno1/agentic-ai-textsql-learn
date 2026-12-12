@@ -383,6 +383,12 @@ class A1QueryService:
         return repaired
 
     def run(self, question: str, database: Path, catalog: CatalogSnapshot) -> DirectRunResult:
+        if self.settings.agentic_mode and isinstance(self.provider, SQLTextLLM):
+            from agentic_text2sql.layer6_application.a1_agentic import A1AgenticRunner
+
+            return A1AgenticRunner(self.provider, self.settings, grounding=self.grounding).run(
+                question, database, catalog
+            )
         started = time.monotonic()
         timings: dict[str, float] = {}
         budget = RequestBudget(self.settings.a1_max_requests, self.settings.run_deadline_seconds)

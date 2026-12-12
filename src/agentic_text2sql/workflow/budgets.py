@@ -21,10 +21,12 @@ class RequestBudget:
     deadline_seconds: float = 120
     started: float = field(default_factory=monotonic_seconds)
     attempts: list[str] = field(default_factory=list)
+    allow_extended: bool = False
 
     def __post_init__(self) -> None:
-        if not 1 <= self.max_requests <= 3 or self.deadline_seconds <= 0:
-            raise ValueError("A1 requires 1..3 requests and a positive deadline")
+        cap = 32 if self.allow_extended else 3
+        if not 1 <= self.max_requests <= cap or self.deadline_seconds <= 0:
+            raise ValueError(f"RequestBudget requires 1..{cap} requests and a positive deadline")
 
     @property
     def remaining_seconds(self) -> float:
@@ -42,6 +44,10 @@ class RequestBudget:
 
     def can_request(self, minimum_seconds: float = 1.0) -> bool:
         return len(self.attempts) < self.max_requests and self.remaining_seconds >= minimum_seconds
+
+    def has_time_for_branch(self, reserve_seconds: float = 60.0) -> bool:
+        """True when enough budget remains to start a new candidate without hitting SIGTERM."""
+        return self.can_request(minimum_seconds=max(1.0, reserve_seconds))
 
 
 @dataclass(frozen=True)

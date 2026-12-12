@@ -9,10 +9,16 @@ import logging
 import math
 
 
-def bounded_idle_timeout(request_timeout_seconds: float) -> float:
+def bounded_idle_timeout(
+    request_timeout_seconds: float,
+    *,
+    dw_extended: bool = False,
+    agentic_extended: bool = False,
+) -> float:
     """The transport must outlive the caller's bounded HTTP request."""
-    if not math.isfinite(request_timeout_seconds) or not 0 < request_timeout_seconds <= 300:
-        raise ValueError("Request timeout must be in (0, 300] seconds")
+    limit = 600 if agentic_extended else (450 if dw_extended else 300)
+    if not math.isfinite(request_timeout_seconds) or not 0 < request_timeout_seconds <= limit:
+        raise ValueError(f"Request timeout must be in (0, {limit}] seconds")
     return max(240.0, request_timeout_seconds + 30.0)
 
 
@@ -91,9 +97,15 @@ def main() -> None:
     parser.add_argument("--gateway", required=True)
     parser.add_argument("--backend-port", required=True, type=int)
     parser.add_argument("--request-timeout-seconds", type=float, default=120)
+    parser.add_argument("--dw-extended", action="store_true")
+    parser.add_argument("--agentic-extended", action="store_true")
     args = parser.parse_args()
     try:
-        idle_timeout = bounded_idle_timeout(args.request_timeout_seconds)
+        idle_timeout = bounded_idle_timeout(
+            args.request_timeout_seconds,
+            dw_extended=args.dw_extended,
+            agentic_extended=args.agentic_extended,
+        )
     except ValueError as exc:
         parser.error(str(exc))
     if not ipaddress.ip_address(args.gateway).is_private:

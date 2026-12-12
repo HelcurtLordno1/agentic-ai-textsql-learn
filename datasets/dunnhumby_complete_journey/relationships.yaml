@@ -1,0 +1,28 @@
+# Documented logical links, not evaluator labels or benchmark answers.
+# Structural FKs to unique product/campaign keys also appear in schema.sql.
+relationships:
+  - source: transaction_data
+    target: hh_demographic
+    columns: [household_key]
+    kind: optional_population_subset
+    note: Demographics is not a complete household master; use LEFT JOIN when appropriate.
+  - source: campaign_table
+    target: transaction_data
+    columns: [household_key]
+    kind: many_to_many
+    note: A household can have many campaigns and many receipt lines.
+  - source: coupon_redempt
+    target: coupon
+    columns: [COUPON_UPC, CAMPAIGN]
+    kind: many_to_many
+    note: UPC maps to multiple products; matching does not identify a unique purchased line.
+  - source: transaction_data
+    target: causal_data
+    columns: [PRODUCT_ID, STORE_ID, WEEK_NO]
+    kind: nonunique_until_audited
+    note: Do not join on PRODUCT_ID alone or presume causal keys are unique.
+unsupported:
+  - Exact sixteen coupon assignments per household for TypeA campaigns.
+  - Profit, inventory, returns, personnel, supplier invoices, or other absent ERP modules.
+  - A causal effect of marketing inferred from an unadjusted observational comparison.
+  - True calendar dates inferred from relative DAY/WEEK indices.

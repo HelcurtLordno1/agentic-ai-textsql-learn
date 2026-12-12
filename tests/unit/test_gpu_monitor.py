@@ -117,14 +117,15 @@ def test_consumed_sample_is_never_reused_when_stream_freezes(
     assert 0.5 <= now < 0.51
 
 
+@pytest.mark.parametrize("poll_ms", [100, 200])
 def test_one_process_handles_multiple_reads_and_closes_on_context_exit(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, poll_ms: int
 ) -> None:
     spawn = subprocess.Popen
     processes = []
 
     def fake_sensor(command, **kwargs):
-        assert "--loop-ms=200" in command
+        assert f"--loop-ms={poll_ms}" in command
         # A delayed initialization formerly exceeded the per-process 0.5s deadline.
         code = (
             "import time\ntime.sleep(.6)\nwhile True:\n print('"
@@ -136,7 +137,7 @@ def test_one_process_handles_multiple_reads_and_closes_on_context_exit(
         return process
 
     monkeypatch.setattr(gm.subprocess, "Popen", fake_sensor)
-    with GpuMonitor() as sensor:
+    with GpuMonitor(poll_interval_ms=poll_ms) as sensor:
         for _ in range(4):
             assert sensor.sample().gpu_power_w == 19
             time.sleep(0.03)

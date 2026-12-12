@@ -1,0 +1,9 @@
+dataset_id: dunnhumby-complete-journey-v1
+manifest: datasets/dunnhumby_complete_journey/source_manifest.json
+raw_dir: data/raw/dunnhumby_complete_journey_v1
+database: data/processed/dunnhumby_complete_journey_v1.sqlite
+committed_to_git: false
+benchmark_enabled: false
+embedding_enabled: false
+generation_enabled: false
+status: setup_only_waiting_for_user_review
